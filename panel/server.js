@@ -79,7 +79,7 @@ const server = http.createServer(async (req, res) => {
     // Ignore query strings when matching routes (e.g. ?utm_source=...)
     const pathname = new URL(req.url, 'http://localhost').pathname;
     if (req.method === 'GET' && pathname === '/healthz') return send(res, 200, { ok: true, service: 'nova-panel' });
-    if (req.method === 'GET' && pathname === '/') return send(res, 200, page);
+    if (req.method === 'GET' && pathname === '/') return send(res, 200, page.toString('utf8'));
 
     if (req.method === 'POST' && pathname === '/api/login') {
       const ip = req.socket.remoteAddress || 'unknown';
