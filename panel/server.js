@@ -114,6 +114,12 @@ const server = http.createServer(async (req, res) => {
       try {
         const result = await renderRequest('/services/' + encodeURIComponent(BOT_SERVICE_ID));
         const service = result.service || result;
+        const envRows = await renderRequest('/services/' + encodeURIComponent(BOT_SERVICE_ID) + '/env-vars?limit=100');
+        const envList = Array.isArray(envRows) ? envRows.map(row => row.envVar || row) : [];
+        const botSession = envList.find(item => item.key === 'SESSION_ID');
+        const botOwner = envList.find(item => item.key === 'OWNER_NUMBER');
+        const panelSession = process.env.SESSION_ID || '';
+        const sessionMatchesPanel = Boolean(botSession && panelSession && botSession.value === panelSession);
         return send(res, 200, {
           panel: 'online',
           integration: 'connected',
@@ -121,11 +127,38 @@ const server = http.createServer(async (req, res) => {
           serviceName: service.name || 'NOVA bot',
           serviceType: service.type || 'Render service',
           serviceSuspended: service.suspended === 'suspended',
-          serviceState: service.suspended ? 'Suspended' : 'Service found',
-          message: 'Connected to the NOVA Render service. This confirms hosting access, not the WhatsApp connection.'
+          sessionConfigured: Boolean(botSession && botSession.value),
+          sessionMatchesPanel,
+          ownerConfigured: Boolean(botOwner && botOwner.value),
+          panelOwnerConfigured: Boolean(OWNER_NUMBER),
+          serviceState: service.suspended === 'suspended' ? 'Suspended' : 'Service found',
+          message: 'Connected to the existing NOVA bot service. The bot creates its own WhatsApp menu; this panel manages the hosting connection and owner settings.'
         });
       } catch (error) {
         return send(res, error.status || 502, { panel: 'online', integration: 'error', botConnected: false, error: error.message });
+      }
+    }
+
+    if (req.method === 'POST' && pathname === '/api/sync-owner') {
+      const body = await readBody(req);
+      if (!safeEqual(body.csrf || '', session.csrf)) return send(res, 403, { error: 'Invalid request token.' });
+      if (!BOT_SERVICE_ID || !OWNER_NUMBER) return send(res, 503, { error: 'The main panel is missing OWNER_NUMBER or NOVA_BOT_SERVICE_ID.' });
+      try {
+        await renderRequest('/services/' + encodeURIComponent(BOT_SERVICE_ID) + '/env-vars/OWNER_NUMBER', {
+          method: 'PUT',
+          body: JSON.stringify({ value: OWNER_NUMBER })
+        });
+        const result = await renderRequest('/services/' + encodeURIComponent(BOT_SERVICE_ID) + '/deploys', {
+          method: 'POST',
+          body: JSON.stringify({ clearCache: 'do_not_clear' })
+        });
+        return send(res, 202, {
+          ok: true,
+          message: 'Owner number sent from the main panel to the existing NOVA bot. Bot restart requested.',
+          deployId: result.deploy && result.deploy.id ? result.deploy.id : result.id || null
+        });
+      } catch (error) {
+        return send(res, error.status || 502, { error: error.message });
       }
     }
 
