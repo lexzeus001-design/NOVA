@@ -101,8 +101,14 @@ const server = http.createServer(async (req, res) => {
     }
 
     const session = getSession(req);
+    if (req.method === 'GET' && pathname === '/api/session') {
+      if (!session) return send(res, 401, { error: 'Login required.' });
+      return send(res, 200, { ok: true, csrf: session.csrf });
+    }
     if (!session) return send(res, 401, { error: 'Login required.' });
     if (req.method === 'POST' && pathname === '/api/logout') {
+      const body = await readBody(req);
+      if (!safeEqual(body.csrf || '', session.csrf)) return send(res, 403, { error: 'Invalid request token.' });
       const token = parseCookies(req.headers.cookie).nova_panel;
       if (token) sessions.delete(token.split('.')[0]);
       return send(res, 200, { ok: true }, { 'Set-Cookie': cookie('nova_panel', '', '; Max-Age=0') });
