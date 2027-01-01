@@ -53,6 +53,6 @@ $('syncOwner').addEventListener('click',async()=>{
   await status();
 });
 $('refresh').addEventListener('click',status);
-$('logout').addEventListener('click',async()=>{await fetch('/api/logout',{method:'POST'});csrf='';$('app').hidden=true;$('login').hidden=false;});
-fetch('/api/status').then(r=>{if(r.ok)showApp();}).catch(()=>{});
+$('logout').addEventListener('click',async()=>{await fetch('/api/logout',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({csrf})});csrf='';$('app').hidden=true;$('login').hidden=false;});
+(async()=>{try{const r=await fetch('/api/session');if(!r.ok)return;const d=await r.json();csrf=d.csrf||'';await showApp();}catch{}})();
 </script></body></html>
