@@ -76,10 +76,12 @@ const renderRequest = async (endpoint, options = {}) => {
 const page = fs.readFileSync(path.join(__dirname, 'public', 'index.html'));
 const server = http.createServer(async (req, res) => {
   try {
-    if (req.method === 'GET' && req.url === '/healthz') return send(res, 200, { ok: true, service: 'nova-panel' });
-    if (req.method === 'GET' && req.url === '/') return send(res, 200, page);
+    // Ignore query strings when matching routes (e.g. ?utm_source=...)
+    const pathname = new URL(req.url, 'http://localhost').pathname;
+    if (req.method === 'GET' && pathname === '/healthz') return send(res, 200, { ok: true, service: 'nova-panel' });
+    if (req.method === 'GET' && pathname === '/') return send(res, 200, page);
 
-    if (req.method === 'POST' && req.url === '/api/login') {
+    if (req.method === 'POST' && pathname === '/api/login') {
       const ip = req.socket.remoteAddress || 'unknown';
       const now = Date.now();
       const record = attempts.get(ip) || { count: 0, until: now + 15 * 60 * 1000 };
@@ -99,13 +101,13 @@ const server = http.createServer(async (req, res) => {
 
     const session = getSession(req);
     if (!session) return send(res, 401, { error: 'Login required.' });
-    if (req.method === 'POST' && req.url === '/api/logout') {
+    if (req.method === 'POST' && pathname === '/api/logout') {
       const token = parseCookies(req.headers.cookie).nova_panel;
       if (token) sessions.delete(token.split('.')[0]);
       return send(res, 200, { ok: true }, { 'Set-Cookie': cookie('nova_panel', '', '; Max-Age=0') });
     }
 
-    if (req.method === 'GET' && req.url === '/api/status') {
+    if (req.method === 'GET' && pathname === '/api/status') {
       if (!RENDER_API_KEY || !BOT_SERVICE_ID) {
         return send(res, 200, { panel: 'online', integration: 'needs-setup', botConnected: false, message: 'Add the Render API key and NOVA bot service ID to connect this panel.' });
       }
@@ -127,7 +129,7 @@ const server = http.createServer(async (req, res) => {
       }
     }
 
-    if (req.method === 'POST' && req.url === '/api/redeploy') {
+    if (req.method === 'POST' && pathname === '/api/redeploy') {
       const body = await readBody(req);
       if (!safeEqual(body.csrf || '', session.csrf)) return send(res, 403, { error: 'Invalid request token.' });
       if (!BOT_SERVICE_ID) return send(res, 503, { error: 'Add NOVA_BOT_SERVICE_ID to the panel environment first.' });
@@ -142,7 +144,7 @@ const server = http.createServer(async (req, res) => {
       }
     }
 
-    if (req.method === 'POST' && req.url.startsWith('/api/')) {
+    if (req.method === 'POST' && pathname.startsWith('/api/')) {
       const body = await readBody(req);
       if (!safeEqual(body.csrf || '', session.csrf)) return send(res, 403, { error: 'Invalid request token.' });
       return send(res, 404, { error: 'Unknown panel action.' });
