@@ -1,0 +1,13 @@
+{
+  "name": "nova-control-panel",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Standalone secure NOVA control panel scaffold",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=22.18"
+  }
+}
