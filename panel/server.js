@@ -120,7 +120,7 @@ const server = http.createServer(async (req, res) => {
           botConnected: true,
           serviceName: service.name || 'NOVA bot',
           serviceType: service.type || 'Render service',
-          serviceSuspended: Boolean(service.suspended),
+          serviceSuspended: service.suspended === 'suspended',
           serviceState: service.suspended ? 'Suspended' : 'Service found',
           message: 'Connected to the NOVA Render service. This confirms hosting access, not the WhatsApp connection.'
         });
