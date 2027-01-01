@@ -8,6 +8,9 @@ const path = require('node:path');
 const PORT = Number(process.env.PORT || 3000);
 const PASSWORD = process.env.PANEL_PASSWORD;
 const SECRET = process.env.PANEL_SECRET;
+const RENDER_API_KEY = process.env.RENDER_API_KEY;
+const BOT_SERVICE_ID = process.env.NOVA_BOT_SERVICE_ID;
+const RENDER_API = 'https://api.render.com/v1';
 const sessions = new Map();
 const attempts = new Map();
 const MAX_BODY = 4096;
@@ -45,6 +48,31 @@ const getSession = req => {
   if (!session || session.expires < Date.now()) { sessions.delete(id); return null; }
   return session;
 };
+const renderRequest = async (endpoint, options = {}) => {
+  if (!RENDER_API_KEY) throw new Error('Panel setup incomplete: add RENDER_API_KEY in the panel service environment.');
+  const response = await fetch(RENDER_API + endpoint, {
+    ...options,
+    signal: AbortSignal.timeout(12000),
+    headers: {
+      Accept: 'application/json',
+      Authorization: 'Bearer ' + RENDER_API_KEY,
+      ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(options.headers || {})
+    }
+  });
+  const raw = await response.text();
+  let data = {};
+  try { data = raw ? JSON.parse(raw) : {}; } catch { data = {}; }
+  if (!response.ok) {
+    const message = response.status === 401 || response.status === 403
+      ? 'Render rejected the API key or its permissions. Check the key permissions.'
+      : 'Render API request failed (HTTP ' + response.status + ').';
+    const error = new Error(message);
+    error.status = response.status;
+    throw error;
+  }
+  return data;
+};
 const page = fs.readFileSync(path.join(__dirname, 'public', 'index.html'));
 const server = http.createServer(async (req, res) => {
   try {
@@ -76,13 +104,48 @@ const server = http.createServer(async (req, res) => {
       if (token) sessions.delete(token.split('.')[0]);
       return send(res, 200, { ok: true }, { 'Set-Cookie': cookie('nova_panel', '', '; Max-Age=0') });
     }
+
     if (req.method === 'GET' && req.url === '/api/status') {
-      return send(res, 200, { panel: 'online', botBridge: 'not-configured', botConnected: false, message: 'The secure NOVA bot bridge has not been installed. No WhatsApp session or bot settings have been changed.' });
+      if (!RENDER_API_KEY || !BOT_SERVICE_ID) {
+        return send(res, 200, { panel: 'online', integration: 'needs-setup', botConnected: false, message: 'Add the Render API key and NOVA bot service ID to connect this panel.' });
+      }
+      try {
+        const result = await renderRequest('/services/' + encodeURIComponent(BOT_SERVICE_ID));
+        const service = result.service || result;
+        return send(res, 200, {
+          panel: 'online',
+          integration: 'connected',
+          botConnected: true,
+          serviceName: service.name || 'NOVA bot',
+          serviceType: service.type || 'Render service',
+          serviceSuspended: Boolean(service.suspended),
+          serviceState: service.suspended ? 'Suspended' : 'Service found',
+          message: 'Connected to the NOVA Render service. This confirms hosting access, not the WhatsApp connection.'
+        });
+      } catch (error) {
+        return send(res, error.status || 502, { panel: 'online', integration: 'error', botConnected: false, error: error.message });
+      }
     }
+
+    if (req.method === 'POST' && req.url === '/api/redeploy') {
+      const body = await readBody(req);
+      if (!safeEqual(body.csrf || '', session.csrf)) return send(res, 403, { error: 'Invalid request token.' });
+      if (!BOT_SERVICE_ID) return send(res, 503, { error: 'Add NOVA_BOT_SERVICE_ID to the panel environment first.' });
+      try {
+        const result = await renderRequest('/services/' + encodeURIComponent(BOT_SERVICE_ID) + '/deploys', {
+          method: 'POST',
+          body: JSON.stringify({ clearCache: 'do_not_clear' })
+        });
+        return send(res, 202, { ok: true, message: 'Redeploy request sent to Render.', deployId: result.deploy && result.deploy.id ? result.deploy.id : result.id || null });
+      } catch (error) {
+        return send(res, error.status || 502, { error: error.message });
+      }
+    }
+
     if (req.method === 'POST' && req.url.startsWith('/api/')) {
       const body = await readBody(req);
       if (!safeEqual(body.csrf || '', session.csrf)) return send(res, 403, { error: 'Invalid request token.' });
-      return send(res, 409, { error: 'Bot controls are disabled until the NOVA bridge is safely integrated.' });
+      return send(res, 404, { error: 'Unknown panel action.' });
     }
     return send(res, 404, { error: 'Not found.' });
   } catch (error) {
