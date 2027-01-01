@@ -10,6 +10,7 @@ const PASSWORD = process.env.PANEL_PASSWORD;
 const SECRET = process.env.PANEL_SECRET;
 const RENDER_API_KEY = process.env.RENDER_API_KEY;
 const BOT_SERVICE_ID = process.env.NOVA_BOT_SERVICE_ID;
+const OWNER_NUMBER = process.env.OWNER_NUMBER || '';
 const RENDER_API = 'https://api.render.com/v1';
 const sessions = new Map();
 const attempts = new Map();
