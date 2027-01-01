@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NOVA Control Panel</title>
+<style>
+:root{color-scheme:dark;font-family:Inter,system-ui,sans-serif;background:#090d18;color:#edf2ff}*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 80% 0%,#182747 0,transparent 45%),#090d18}.wrap{max-width:980px;margin:auto;padding:28px 18px}.top{display:flex;align-items:center;justify-content:space-between;margin-bottom:36px}.brand{font-weight:800;letter-spacing:.18em}.brand span{color:#61e6bd}.pill{font-size:12px;color:#ffd58a;border:1px solid #765b2f;border-radius:99px;padding:7px 11px}.card{background:#111a2b;border:1px solid #25334b;border-radius:18px;padding:24px;margin:14px 0;box-shadow:0 18px 60px #0004}h1{font-size:clamp(28px,5vw,42px);margin:8px 0}p{color:#aebbd1;line-height:1.6}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px}.stat{background:#0c1423;border:1px solid #263650;border-radius:14px;padding:18px}.stat small{color:#91a4c2}.stat strong{display:block;font-size:20px;margin-top:10px}.muted{color:#91a4c2}input,button{font:inherit;border-radius:10px;padding:13px;border:1px solid #344663}input{background:#0a1220;color:white;width:100%;margin:12px 0}button{background:#4bd6ae;color:#07140f;font-weight:800;border:0;cursor:pointer}button.secondary{background:#263650;color:#eaf1ff}#app[hidden],#login[hidden]{display:none}.notice{border-left:3px solid #e7b75e;padding:12px 14px;background:#211d16;color:#f1d9a9;border-radius:7px}.error{color:#ff9a9a}footer{color:#70819c;font-size:12px;padding:20px 2px}
+</style>
+</head>
+<body><main class="wrap">
+<header class="top"><div class="brand"><span>N</span> NOVA CONTROL</div><div class="pill">SECURE PANEL · BETA</div></header>
+<section id="login" class="card"><p class="muted">OWNER ACCESS</p><h1>Welcome back.</h1><p>Sign in to open your NOVA dashboard.</p><form id="loginForm"><label for="password">Panel password</label><input id="password" type="password" minlength="12" autocomplete="current-password" required><button type="submit">Sign in</button></form><p id="loginError" class="error" role="status"></p></section>
+<section id="app" hidden><div class="card"><p class="muted">OVERVIEW</p><h1>NOVA dashboard</h1><p>Panel service is online. The bot bridge is not connected yet.</p><div class="grid"><div class="stat"><small>Panel service</small><strong>Online</strong></div><div class="stat"><small>WhatsApp connection</small><strong id="botState">Not connected</strong></div><div class="stat"><small>Bot controls</small><strong>Locked</strong></div></div></div>
+<div class="card"><h2>Next integration step</h2><div class="notice">The secure NOVA bridge has not been added. This panel cannot read or change your WhatsApp session, groups, settings, or plugins yet. Your existing bot remains untouched.</div><p>We will only enable controls after a supported bridge is implemented and tested.</p><button id="logout" class="secondary">Sign out</button></div></section>
+<footer>NOVA Control Panel · Keep your password and hosting secrets private.</footer>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+async function status(){const r=await fetch('/api/status');if(r.ok){const s=await r.json();$('botState').textContent=s.botConnected?'Connected':'Not connected';}}
+async function showApp(){ $('login').hidden=true;$('app').hidden=false;await status();}
+$('loginForm').addEventListener('submit',async e=>{e.preventDefault();$('loginError').textContent='';const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:$('password').value})});const d=await r.json();if(!r.ok){$('loginError').textContent=d.error||'Sign-in failed';return;}$('password').value='';showApp();});
+$('logout').addEventListener('click',async()=>{await fetch('/api/logout',{method:'POST'});$('app').hidden=true;$('login').hidden=false;});
+fetch('/api/status').then(r=>{if(r.ok)showApp();}).catch(()=>{});
+</script></body></html>
